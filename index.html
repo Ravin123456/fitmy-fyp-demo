@@ -572,7 +572,7 @@ const AI = {
     const r=await this.fn(prompt, {cache:false, onText:onText?({text})=>onText(text):undefined});
     return String(r.text||"");
   },
-  errMsg(e){ const c=e&&e.code; return c==="rate_limited"?"AI is busy right now. Try again in a minute.":c==="not_logged_in"?"Please log in again to use the AI.":c==="not_granted"?"AI access was not allowed. Using the built-in planner instead.":"AI couldn't answer this time. Using the built-in planner instead."; }
+  errMsg(e){ const c=e&&e.code; return (c==="rate_limited"||c==="busy")?"AI is busy right now. Try again in a minute.":c==="not_logged_in"?"Please log in again to use the AI.":c==="not_granted"?"AI access was not allowed. Using the built-in planner instead.":"AI couldn't answer this time. Using the built-in planner instead."; }
 };
 const aiBadge = () => AI.on ? `<span class="badge">${SPARK}AI</span>` : `<span class="badge demo">Rule-based</span>`;
 
@@ -1277,7 +1277,7 @@ function loadDemoHistory(){
 const WELCOME = () => `Hi ${S.user.name||"there"}! I'm your FitMY coach. Ask me about food, workouts or your goals.`;
 function renderCoach(){
   const el=$("#coach"), msgs=S.chat.length?S.chat:[{role:"bot",text:WELCOME()}];
-  el.innerHTML=`<div class="row" style="gap:12px"><div class="ico" style="background:var(--ai);color:#fff">${sp(20)}</div><div class="grow"><h1 style="font-size:20px">AI fitness coach</h1><p class="sub">${AI.on?'<span style="color:var(--green)">●</span> Powered by ${AI.provider} · knows your goals':"Sample replies. Log in on the live link to chat with the AI"}</p></div>
+  el.innerHTML=`<div class="row" style="gap:12px"><div class="ico" style="background:var(--ai);color:#fff">${sp(20)}</div><div class="grow"><h1 style="font-size:20px">AI fitness coach</h1><p class="sub">${AI.on?`<span style="color:var(--green)">●</span> Powered by ${AI.provider} · knows your goals`:"Sample replies. Log in on the live link to chat with the AI"}</p></div>
     ${S.chat.length?'<button class="sub" id="c-clear" style="font-weight:700;padding:6px">Clear</button>':""}<button class="avatar" data-act="profile" aria-label="Profile">${esc((S.user.name||"?")[0].toUpperCase())}</button></div>
   <div class="hscroll" id="chips">${["What should I eat for dinner?","Is mee goreng okay for weight loss?","I missed my workout","How much protein do I need?"].map(c=>`<button class="chip">${c}</button>`).join("")}</div>
   <div class="chat" id="chat">${msgs.map(m=>`<div class="msg ${m.role==="me"?"me":"bot"}">${esc(m.text)}</div>`).join("")}</div>
@@ -1304,7 +1304,7 @@ Daily target ${u.kcal} kcal, protein ${T.p} g. Today so far: ${fmt(e.k)} kcal, $
 ${hist?"Conversation so far:\n"+hist+"\n":""}User: ${q}
 Coach:`;
     try{ a=(await AI.text(prompt, t=>{ box.className="msg bot"; box.textContent=t; $("#coach").scrollTop=1e5; })).trim(); }
-    catch(err){ a=""; if (err&&err.code==="rate_limited") toast("Coach is busy. Try again in a minute."); }
+    catch(err){ a=""; if (err&&(err.code==="rate_limited"||err.code==="busy")) toast("The AI is busy, so this is a quick standard answer. Try again in a minute."); }
   }
   if (!a){ await new Promise(r=>setTimeout(r,900)); const hit=COACH_SCRIPT.find(([r])=>r.test(q)); a=hit?(typeof hit[1]==="function"?hit[1]():hit[1]):`Good question, ${S.user.name}. For your goal to ${S.user.goal.toLowerCase()}, stay close to ${fmt(S.user.kcal)} kcal a day, keep protein high and move every day. Want me to adjust today's meals or workout?`; }
   typing=false; addChat("bot",a); if (current==="coach") renderCoach();
