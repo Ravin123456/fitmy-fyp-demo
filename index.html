@@ -1134,23 +1134,26 @@ function shrink(file){
 }
 async function analyse(){
   if (scanning) return;
+  if (AI.on&&AI.images&&!scanBlob){ toast("Take or choose a photo of your meal first."); return; }
   scanning=true; renderScan(); let r=null;
   try{
     if (AI.on&&AI.images&&scanBlob){
       const names=S.foods.map(f=>`${f.id}|${f.name}|${f.serving}|${f.kcal}kcal`).join("\n");
-      const out=await AI.json(`You are the food scanner in FitMY, a Malaysian nutrition app. Look at the photo.
+      const ask=()=>AI.json(`You are the food scanner in FitMY, a Malaysian nutrition app. Look at the photo.
 If it is not food, reply {"is_food":false}.
 Otherwise identify the main dish (Malaysian names where they fit), estimate the visible portion and its nutrition.
 If the dish matches one of these database foods, give its id in "match"; otherwise null:
 ${names}
 Reply with JSON only: {"is_food":true,"dish":"Nasi lemak","confidence":85,"serving":"1 plate","kcal":550,"p":15,"c":68,"f":22,"match":"f01","note":"one short sentence on what you saw"}`, {images:[scanBlob]});
+      let out; try{ out=await ask(); }catch(e1){ if (e1&&(e1.code==="busy"||e1.code==="rate_limited")) out=await ask(); else throw e1; }
       if (out&&out.is_food===false){ scanning=false; renderScan(); toast("That doesn't look like food. Try another photo."); return; }
       if (out&&out.dish){ const m=out.match&&food(out.match);
         r={label:String(out.dish).slice(0,60), conf:clamp(Math.round(+out.confidence||70),1,99), note:String(out.note||"").slice(0,200), ai:true,
           f:{id:m?m.id:null, name:String(out.dish).slice(0,60), serving:String(out.serving||m?.serving||"1 serving").slice(0,30), emoji:m?.emoji||"🍽️",
              kcal:clamp(+out.kcal||m?.kcal||0,0,3000), p:clamp(+out.p||0,0,300), c:clamp(+out.c||0,0,500), f:clamp(+out.f||0,0,300)}}; }
     }
-  }catch(e){ toast(AI.errMsg(e)); }
+  }catch(e){ if (AI.on){ scanning=false; if (current==="scan") renderScan(); const c=e&&e.code; toast(c==="not_logged_in"?"Please log in again to scan meals.":"The scanner couldn't read this photo just now. Tap Scan to try again."); return; } }
+  if (!r&&AI.on){ scanning=false; if (current==="scan") renderScan(); toast("The scanner couldn't read this photo. Tap Scan to try again."); return; }
   if (!r){ await new Promise(x=>setTimeout(x,1500)); const f=food("f01")||S.foods[0]; r={label:f.name, conf:90, note:"Sample result (demo mode).", ai:false, f}; }
   scanning=false; if (current==="scan") renderScan(); scanSheet(r);
 }
@@ -1303,8 +1306,11 @@ User profile: ${u.fullName||u.name}, ${u.gender}, ${u.age} y, ${u.height} cm, ${
 Daily target ${u.kcal} kcal, protein ${T.p} g. Today so far: ${fmt(e.k)} kcal, ${Math.round(e.p)} g protein, water ${(S.water[today()]||0)*250} ml, workouts today ${S.sessions.filter(s=>s.date===today()).length}.
 ${hist?"Conversation so far:\n"+hist+"\n":""}User: ${q}
 Coach:`;
-    try{ a=(await AI.text(prompt, t=>{ box.className="msg bot"; box.textContent=t; $("#coach").scrollTop=1e5; })).trim(); }
-    catch(err){ a=""; if (err&&(err.code==="rate_limited"||err.code==="busy")) toast("The AI is busy, so this is a quick standard answer. Try again in a minute."); }
+    const once=()=>AI.text(prompt, t=>{ box.className="msg bot"; box.textContent=t.replace(/\*\*?|^#+\s*/gm,""); $("#coach").scrollTop=1e5; });
+    try{ a=(await once()).trim(); }
+    catch(err){ try{ a=(await once()).trim(); }catch(err2){ a=""; } }
+    a=a.replace(/\*\*?|^#+\s*/gm,"");
+    if (!a){ box.remove(); typing=false; addChat("bot","Sorry, I couldn't answer just now. Please send your question again."); if (current==="coach") renderCoach(); return; }
   }
   if (!a){ await new Promise(r=>setTimeout(r,900)); const hit=COACH_SCRIPT.find(([r])=>r.test(q)); a=hit?(typeof hit[1]==="function"?hit[1]():hit[1]):`Good question, ${S.user.name}. For your goal to ${S.user.goal.toLowerCase()}, stay close to ${fmt(S.user.kcal)} kcal a day, keep protein high and move every day. Want me to adjust today's meals or workout?`; }
   typing=false; addChat("bot",a); if (current==="coach") renderCoach();
